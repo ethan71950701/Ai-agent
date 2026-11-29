@@ -5,6 +5,8 @@ Each entry is written as "中文｜English"; the app shows the half that matches
 
 ## Unreleased
 
+## 1.0.1908
+
 - 手機看另一支手機的資料夾更快：同時讀多個項目的屬性，大資料夾一頁一頁讀、讀到的先顯示，不用等全部讀完（兩支都要更新；對方是舊版或電腦版時照舊一次讀完）｜Browsing another phone's folders is faster: file info is read in parallel, and big folders load page by page so what's ready shows first instead of waiting for everything (both phones need the update; with an older phone or the PC app it still loads in one go)
 - 瀏覽資料夾可以排序（名稱、修改時間、大小），每個項目也顯示修改時間；排序方式會記住｜You can now sort folders when browsing (name, modified time, size), every item shows its modified time, and the sort choice is remembered
 
