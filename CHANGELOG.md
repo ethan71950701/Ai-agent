@@ -5,6 +5,8 @@ Each entry is written as "中文｜English"; the app shows the half that matches
 
 ## Unreleased
 
+- 電腦版自動更新後重新啟動會閃退（No module named '_socket'）已修好；CI 也加了 exe 啟動測試｜PC app crashed after auto-update restart (No module named '_socket'); fixed, and CI now smoke-tests the exe
+
 ## 1.0.1910
 
 - 電腦版：第一次啟動新版時，「開機自動啟動」預設打開（登入 Windows 後自動縮在右下角，手機才找得到電腦；可以自己取消）；也會修正 exe 被搬走後開機項目指到舊位置、或被「工作管理員 → 啟動應用程式」停用的情況｜PC app: "Start with Windows" is turned on by default the first time you run this version (it starts minimized in the tray after you sign in, so your phone can find the PC; you can turn it off), and it now fixes the startup entry when the exe was moved or when it was disabled in Task Manager's Startup apps

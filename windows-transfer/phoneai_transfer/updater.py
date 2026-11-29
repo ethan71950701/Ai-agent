@@ -66,6 +66,15 @@ def download(url, dest):
             f.write(chunk)
 
 
+def child_env(base=None):
+    """給「重新啟動自己」的子程式用的環境變數：叫 PyInstaller 不要沿用父程式的解壓資料夾。"""
+    env = dict(os.environ if base is None else base)
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    for k in ("_MEIPASS2", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_PYI_PARENT_PROCESS_LEVEL"):
+        env.pop(k, None)
+    return env
+
+
 def apply_and_restart(new_exe):
     """替換正在執行的 exe（Windows 允許先改名執行中的檔案），然後開新的程式。"""
     current = sys.executable
@@ -76,7 +85,10 @@ def apply_and_restart(new_exe):
         pass
     os.replace(current, old)
     os.replace(new_exe, current)
-    subprocess.Popen([current], close_fds=True)
+    # 新程式必須「重新解壓」自己的檔案：PyInstaller 單檔版會把解壓資料夾位置放在環境變數裡，
+    # 子程式若繼承它，就會去用舊程式的暫存資料夾，而舊程式一結束那個資料夾就被刪掉
+    # → 新程式啟動時找不到 _socket 等模組（No module named '_socket'）。
+    subprocess.Popen([current], close_fds=True, env=child_env())
 
 
 def cleanup_old():

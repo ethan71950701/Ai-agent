@@ -8,6 +8,13 @@ from phoneai_transfer import updater, version  # noqa: E402
 
 
 class Updater(unittest.TestCase):
+    def test_child_env_resets_pyinstaller_state(self):
+        env = updater.child_env({"PATH": "x", "_MEIPASS2": "C:\\old", "_PYI_APPLICATION_HOME_DIR": "d"})
+        self.assertEqual("1", env["PYINSTALLER_RESET_ENVIRONMENT"])
+        self.assertNotIn("_MEIPASS2", env)
+        self.assertNotIn("_PYI_APPLICATION_HOME_DIR", env)
+        self.assertEqual("x", env["PATH"])
+
     def test_parse_release_finds_exe(self):
         data = {"tag_name": "build-1042-abc1234", "assets": [
             {"name": "PhoneAI.apk", "browser_download_url": "x"},
