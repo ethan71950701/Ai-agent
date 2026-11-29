@@ -71,6 +71,15 @@ class Store:
             self._cfg["enabled"] = bool(on)
             self._save()
 
+    def autostart_default_done(self):
+        """第一次啟動時已經把「開機自動啟動」預設打開過了嗎（只做一次，之後使用者關掉就尊重他）。"""
+        return bool(self._cfg.get("autostart_default_done", False))
+
+    def set_autostart_default_done(self):
+        with self._lock:
+            self._cfg["autostart_default_done"] = True
+            self._save()
+
     def inbox(self):
         """收到的檔案放在「下載\\PhoneAI」（跟手機一樣）。"""
         return self._inbox or os.path.join(os.path.expanduser("~"), "Downloads", "PhoneAI")

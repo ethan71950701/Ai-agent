@@ -5,6 +5,8 @@ Each entry is written as "中文｜English"; the app shows the half that matches
 
 ## Unreleased
 
+- 電腦版：第一次啟動新版時，「開機自動啟動」預設打開（登入 Windows 後自動縮在右下角，手機才找得到電腦；可以自己取消）；也會修正 exe 被搬走後開機項目指到舊位置、或被「工作管理員 → 啟動應用程式」停用的情況｜PC app: "Start with Windows" is turned on by default the first time you run this version (it starts minimized in the tray after you sign in, so your phone can find the PC; you can turn it off), and it now fixes the startup entry when the exe was moved or when it was disabled in Task Manager's Startup apps
+
 ## 1.0.1908
 
 - 手機看另一支手機的資料夾更快：同時讀多個項目的屬性，大資料夾一頁一頁讀、讀到的先顯示，不用等全部讀完（兩支都要更新；對方是舊版或電腦版時照舊一次讀完）｜Browsing another phone's folders is faster: file info is read in parallel, and big folders load page by page so what's ready shows first instead of waiting for everything (both phones need the update; with an older phone or the PC app it still loads in one go)

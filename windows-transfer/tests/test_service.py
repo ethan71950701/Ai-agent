@@ -162,6 +162,25 @@ class ServiceFlow(unittest.TestCase):
         self.assertEqual(old.strip().split("\n"), got)   # 分頁拼起來跟一次回完整份一樣
         self.assertEqual("#\t26\n", net._listing(d, 100, 10))   # 超過範圍：沒有項目，只有總數
 
+    def test_startup_approved_and_command(self):
+        from phoneai_transfer import startup
+        self.assertTrue(startup.approved(None))
+        self.assertTrue(startup.approved(b"\x02\x00\x00\x00" + b"\x00" * 8))
+        self.assertTrue(startup.approved(b"\x06\x00\x00\x00"))
+        self.assertFalse(startup.approved(b"\x03\x00\x00\x00" + b"\x01" * 8))   # 被使用者在「啟動應用程式」停用
+        self.assertFalse(startup.approved(b"\x07\x00\x00\x00"))
+        self.assertEqual(12, len(startup.ENABLED_BYTES))
+        self.assertTrue(startup.desired_command().endswith(" --tray"))
+        self.assertFalse(startup.supported())   # 不是打包的 Windows exe：什麼都不碰
+        startup.heal()
+        startup.set_enabled(True)
+
+    def test_autostart_default_flag_is_remembered(self):
+        s = Store(os.path.join(self.tmp, "af"), inbox=os.path.join(self.tmp, "af", "inbox"))
+        self.assertFalse(s.autostart_default_done())
+        s.set_autostart_default_done()
+        self.assertTrue(Store(os.path.join(self.tmp, "af"), inbox=os.path.join(self.tmp, "af", "inbox")).autostart_default_done())
+
     def test_store_peers_and_log(self):
         s = Store(os.path.join(self.tmp, "s"), inbox=os.path.join(self.tmp, "s", "inbox"))
         s.add_peer("p1", "手機", os.urandom(32))

@@ -187,8 +187,12 @@ class App:
         self.me_label = ttk.Label(outer, text="", style="Hint.TLabel", justify="left", wraplength=500)
         self.me_label.pack(anchor="w", pady=(8, 0))
         if startup.supported():
+            startup.heal()
+            if not self.svc.store.autostart_default_done():   # 第一次：預設打開（手機要找得到電腦，電腦得一開機就在跑）；之後使用者關掉就不再動
+                startup.set_enabled(True)
+                self.svc.store.set_autostart_default_done()
             self.autostart = tk.BooleanVar(value=startup.is_enabled())
-            ttk.Checkbutton(outer, text="開機自動啟動（縮在右下角）", variable=self.autostart,
+            ttk.Checkbutton(outer, text="開機自動啟動（登入後縮在右下角）", variable=self.autostart,
                             command=lambda: startup.set_enabled(self.autostart.get())).pack(anchor="w", pady=(6, 0))
 
         # 中間：分頁（裝置／找檔案／記錄），不再全部擠在一頁
