@@ -236,15 +236,8 @@ final class FileTools {
         }
     }
 
-    /** 手動搜尋（不用 AI）的結果：每行 類型\t大小\t時間\t路徑，這裡換成 {類型, 大小, 路徑}。 */
-    static List<String[]> rows(String raw) {
-        List<String[]> out = new ArrayList<>();
-        for (String line : raw.split("\n")) {
-            String[] f = line.split("\t", 4);
-            if (f.length == 4) out.add(new String[]{f[0], f[1], f[3]});
-        }
-        return out;
-    }
+    /** 手動搜尋（不用 AI）、資料夾列表的結果：每行 類型\t大小\t時間\t路徑，這裡換成 {類型, 大小, 路徑, 時間}（時間放最後，舊的用法照樣只看前三個）。 */
+    static List<String[]> rows(String raw) { return BrowseLoader.rows(raw); }
 
     /** 手動搜本機（整支手機的儲存空間）。 */
     static List<String[]> searchLocal(String q) throws Exception {

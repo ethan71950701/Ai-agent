@@ -252,8 +252,9 @@ final class TransferServer {
                     break;
                 case "/v1/list": {
                     File dir = resolve(params.get("path"));
-                    host.event(au.peer, "list", rel(dir), 0);
-                    sendText(out, au, list(dir));
+                    int off = intParam(params.get("off"), 0), n = intParam(params.get("n"), 0);
+                    if (off == 0) host.event(au.peer, "list", rel(dir), 0);   // 分頁讀取只記第一頁（不然一個大資料夾會寫幾十行紀錄）
+                    sendText(out, au, n > 0 ? listPageIn(host.root(), dir, off, n) : list(dir));
                     break;
                 }
                 case "/v1/find": {
@@ -627,31 +628,27 @@ final class TransferServer {
     static String listIn(File rootDir, File dir) {
         File[] all = dir.listFiles();
         if (all == null) return "";
-        String relDir;
-        try {
-            String root = rootDir.getCanonicalPath(), p = dir.getCanonicalPath();
-            if (p.equals(root)) relDir = "";
-            else if (p.startsWith(root + File.separator)) relDir = p.substring(root.length() + 1) + File.separator;
-            else return "";   // 資料夾在根目錄之外：不列
-        } catch (IOException e) {
-            return "";
-        }
+        String relDir = relDirOf(rootDir, dir);
+        if (relDir == null) return "";   // 資料夾在根目錄之外：不列
         final class Item {
             final String name;
             final boolean dir;
             final long size, mtime;
             Item(String name, boolean dir, long size, long mtime) { this.name = name; this.dir = dir; this.size = size; this.mtime = mtime; }
         }
-        List<Item> items = new ArrayList<>();
-        for (File k : all) {
+        final Item[] got = new Item[all.length];
+        final File[] fa = all;
+        parallelFor(0, all.length, i -> {   // 手機的共用儲存空間每問一次屬性要好幾毫秒，多條同時問（以前一個一個問）
             try {
-                java.nio.file.attribute.BasicFileAttributes a = java.nio.file.Files.readAttributes(k.toPath(), java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
-                if (a.isSymbolicLink()) continue;
-                items.add(new Item(k.getName(), a.isDirectory(), a.isRegularFile() ? a.size() : 0, a.lastModifiedTime().toMillis()));
+                java.nio.file.attribute.BasicFileAttributes a = java.nio.file.Files.readAttributes(fa[i].toPath(), java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+                if (a.isSymbolicLink()) return;
+                got[i] = new Item(fa[i].getName(), a.isDirectory(), a.isRegularFile() ? a.size() : 0, a.lastModifiedTime().toMillis());
             } catch (IOException | RuntimeException e) {
                 // 讀不到屬性的項目（剛被刪掉、沒權限）就略過
             }
-        }
+        });
+        List<Item> items = new ArrayList<>();
+        for (Item it : got) if (it != null) items.add(it);
         Collections.sort(items, (x, y) -> x.dir != y.dir ? (x.dir ? -1 : 1) : x.name.compareToIgnoreCase(y.name));
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < items.size() && i < 500; i++) {
@@ -659,6 +656,112 @@ final class TransferServer {
             sb.append(it.dir ? "D" : "F").append('\t').append(it.size).append('\t').append(it.mtime).append('\t').append(relDir).append(it.name).append('\n');
         }
         return sb.toString();
+    }
+
+    /** dir 相對於共享根目錄的路徑前綴（根目錄本身是空字串、子資料夾是「A/B/」）；在根目錄之外回 null。 */
+    static String relDirOf(File rootDir, File dir) {
+        try {
+            String root = rootDir.getCanonicalPath(), p = dir.getCanonicalPath();
+            if (p.equals(root)) return "";
+            if (p.startsWith(root + File.separator)) return p.substring(root.length() + 1) + File.separator;
+        } catch (IOException e) {
+            // 讀不到真實路徑：當作在根目錄之外
+        }
+        return null;
+    }
+
+    // ---------- 分頁列目錄（瀏覽用） ----------
+    // 手機看另一支手機的大資料夾（幾千個檔案）時，不必等全部屬性讀完才顯示：先回第一頁（只讀這一頁的屬性），
+    // 之後一頁一頁補。順序固定是「依檔名」（不分資料夾在前，因為要知道哪些是資料夾得全部讀過）；排序（時間、大小）由對方讀完全部之後在它那邊做。
+    // 每頁最後多一行「#\t總數」，沒有這行就是舊版伺服器（一次回完整份）。
+
+    static final int LIST_CAP = 5000, PAGE_MAX = 1000;
+
+    private static final class Snap {
+        final String relDir;
+        final File[] files;      // 依檔名排序
+        final String[] lines;    // 已讀過屬性的行（null＝還沒讀，空字串＝略過：符號連結或讀不到）
+        final long at;
+        Snap(String relDir, File[] files, long at) { this.relDir = relDir; this.files = files; this.lines = new String[files.length]; this.at = at; }
+    }
+
+    private static final Map<String, Snap> SNAPS = Collections.synchronizedMap(new LinkedHashMap<String, Snap>(8, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Snap> e) { return size() > 8; }
+    });
+
+    /** 第 off 項起最多 n 項（依檔名）；off＝0 時重新列一次目錄（所以下拉重新整理一定拿到新的），之後的頁沿用同一份名單。 */
+    static String listPageIn(File rootDir, File dir, int off, int n) {
+        if (n <= 0) return listIn(rootDir, dir);
+        n = Math.min(n, PAGE_MAX);
+        off = Math.max(0, off);
+        String relDir = relDirOf(rootDir, dir);
+        if (relDir == null) return "";
+        String key = dir.getAbsolutePath();
+        long now = System.currentTimeMillis();
+        Snap s = off == 0 ? null : SNAPS.get(key);
+        if (s == null || now - s.at > 60_000) {
+            File[] all = dir.listFiles();
+            if (all == null) return "";
+            Arrays.sort(all, (x, y) -> x.getName().compareToIgnoreCase(y.getName()));
+            if (all.length > LIST_CAP) all = Arrays.copyOf(all, LIST_CAP);
+            s = new Snap(relDir, all, now);
+            SNAPS.put(key, s);
+        }
+        final Snap fs = s;
+        int end = Math.min(fs.files.length, off + n);
+        parallelFor(off, end, i -> { if (fs.lines[i] == null) fs.lines[i] = statLine(fs.relDir, fs.files[i]); });
+        StringBuilder sb = new StringBuilder();
+        for (int i = off; i < end; i++) if (fs.lines[i] != null) sb.append(fs.lines[i]);
+        sb.append('#').append('\t').append(fs.files.length).append('\n');
+        return sb.toString();
+    }
+
+    /** 一個項目的一行；符號連結、讀不到屬性的回空字串（不列）。 */
+    private static String statLine(String relDir, File k) {
+        try {
+            java.nio.file.attribute.BasicFileAttributes a = java.nio.file.Files.readAttributes(k.toPath(), java.nio.file.attribute.BasicFileAttributes.class, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            if (a.isSymbolicLink()) return "";
+            return (a.isDirectory() ? "D" : "F") + "\t" + (a.isRegularFile() ? a.size() : 0) + "\t" + a.lastModifiedTime().toMillis() + "\t" + relDir + k.getName() + "\n";
+        } catch (IOException | RuntimeException e) {
+            return "";
+        }
+    }
+
+    private static final java.util.concurrent.ExecutorService STAT_POOL = java.util.concurrent.Executors.newFixedThreadPool(6, r -> {
+        Thread t = new Thread(r, "list-stat");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** 把 from 到 to（不含）切成幾段，用多條執行緒同時做；項目少就直接做。做完才回來。 */
+    static void parallelFor(int from, int to, java.util.function.IntConsumer body) {
+        int count = to - from;
+        if (count <= 0) return;
+        if (count < 48) {
+            for (int i = from; i < to; i++) body.accept(i);
+            return;
+        }
+        int step = (count + 5) / 6;
+        List<java.util.concurrent.Future<?>> fs = new ArrayList<>();
+        for (int a = from; a < to; a += step) {
+            final int lo = a, hi = Math.min(to, a + step);
+            fs.add(STAT_POOL.submit(() -> { for (int i = lo; i < hi; i++) body.accept(i); }));
+        }
+        for (java.util.concurrent.Future<?> f : fs) {
+            try {
+                f.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Exception ignored) {
+                // 這一段出錯：沒讀到的項目照「還沒讀」處理（不列）
+            }
+        }
+    }
+
+    private static int intParam(String v, int dflt) {
+        if (v == null) return dflt;
+        try { return Integer.parseInt(v.trim()); } catch (NumberFormatException e) { return dflt; }
     }
 
     /** f 的真實路徑還在 rootDir 之內（含 rootDir 本身）。 */

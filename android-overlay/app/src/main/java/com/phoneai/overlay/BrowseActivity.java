@@ -28,6 +28,11 @@ public class BrowseActivity extends Activity {
     private String shownPath;
     private List<String[]> shownRows;
     private boolean pullPending;   // 這一次讀取是下拉觸發的：讀完要把圓圈收回去
+    private int sortMode;          // BrowseSort.NAME…：讀完全部之後才排（一頁一頁讀的時候先照對方給的順序顯示）
+    private com.google.android.material.button.MaterialButton sortBtn;
+    private List<String[]> curRows;   // 目前這個資料夾讀完的完整清單（換排序時重排用）
+    private int rendered;             // 畫面上已經畫出幾張卡片
+    private static final int RENDER_BATCH = 300;
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
         if (pull != null) {
@@ -71,6 +76,10 @@ public class BrowseActivity extends Activity {
         top.addView(where);
         Ui.buttons(this, top, Ui.tonal(this, L.t("上一層"), v -> load(parentOf(path))),
                 Ui.tonal(this, L.t("搜尋這台"), v -> { Ui.rememberTap(v); startActivity(new Intent(this, FileSearchActivity.class).putExtra("peer_id", peer.id)); }));
+        sortMode = getSharedPreferences("cfg", MODE_PRIVATE).getInt("browse_sort", BrowseSort.NAME);
+        if (sortMode < 0 || sortMode >= BrowseSort.COUNT) sortMode = BrowseSort.NAME;
+        sortBtn = Ui.tonal(this, sortLabel(), v -> chooseSort());
+        Ui.buttons(this, top, sortBtn);
         status = Ui.body(this, "");
         status.setLines(2);   // 剛好兩行（不多不少）
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);   // 太長就截掉尾巴，不要多出第三行把清單往下推   // 固定留兩行高：狀態文字（毫秒數）的字數一變就可能少一行或多一行，下面的清單會跟著往上、往下跳
@@ -124,8 +133,18 @@ public class BrowseActivity extends Activity {
         new Thread(() -> {
             try {
                 if (client == null) client = FileTools.clientFor(this, peer);
-                long t1 = System.currentTimeMillis();
-                List<String[]> rows = FileTools.rows(client.list(target));
+                final TransferClient cl = client;
+                final long t1 = System.currentTimeMillis();
+                final boolean[] firstShown = {false};
+                List<String[]> rows = BrowseLoader.loadAll((pth, off, n) -> cl.listPage(pth, off, n), target, (pageRows, loaded, total) -> {
+                    if (seq != navSeq) return false;   // 使用者已經去別的資料夾：不用再讀了
+                    if (total > loaded) {   // 還有後面的頁：先把讀到的顯示出來（下拉重讀時不動畫面，等全部讀完再換）
+                        final List<String[]> copy = new java.util.ArrayList<>(pageRows);
+                        ui.post(() -> showPartial(seq, target, copy, loaded, total, firstShown));
+                    }
+                    return true;
+                });
+                if (rows == null) return;
                 cache.put(target, rows, System.currentTimeMillis());
                 String timing = L.t("（連線 ") + (t1 - t0) + L.t(" 毫秒，讀取 ") + (System.currentTimeMillis() - t1) + L.t(" 毫秒）");
                 ui.post(() -> {
@@ -160,7 +179,8 @@ public class BrowseActivity extends Activity {
         if (cl == null) return;
         new Thread(() -> {
             try {
-                List<String[]> rows = FileTools.rows(cl.list(target));
+                List<String[]> rows = BrowseLoader.loadAll((pth, off, n) -> cl.listPage(pth, off, n), target, (r, loaded, total) -> true);
+                if (rows == null) return;
                 cache.put(target, rows, System.currentTimeMillis());
                 if (!BrowseCache.same(old, rows)) ui.post(() -> { if (target.equals(path) && !loading) { show(target, rows); status.setText(L.t("（內容有更新）")); } });
             } catch (Exception ignored) { }   // 背景更新失敗就維持顯示暫存的
@@ -180,37 +200,101 @@ public class BrowseActivity extends Activity {
         }
     }
 
+    /** 還沒讀完時先顯示已經讀到的（第一頁讀到就顯示，後面的一頁一頁補上去）；下拉重讀或背景更新時不動畫面。 */
+    private void showPartial(int seq, String target, List<String[]> pageRows, int loaded, int total, boolean[] started) {
+        if (seq != navSeq || !loading) return;
+        status.setText(L.t("讀取中… ") + loaded + " / " + total + L.t(" 項"));
+        if (pullPending) return;
+        if (!started[0]) {
+            started[0] = true;
+            path = target;
+            updateBackHandler();
+            where.setText(L.t("位置：") + (target.isEmpty() ? L.t("（最上層）") : target));
+            shownPath = null;     // 讀完後一定重畫（會排序）
+            shownRows = null;
+            curRows = null;
+            list.removeAllViews();
+            rendered = 0;
+        }
+        for (String[] r : pageRows) {
+            if (rendered >= RENDER_BATCH) break;   // 太多的先不畫，讀完排序之後再用「顯示更多」
+            addRowCard(r);
+            rendered++;
+        }
+    }
+
     private void show(String target, List<String[]> rows) {
         path = target;
         updateBackHandler();
         where.setText(L.t("位置：") + (target.isEmpty() ? L.t("（最上層）") : target));
         status.setText(rows.isEmpty() ? L.t("這個資料夾是空的") : "");
-        if (target.equals(shownPath) && BrowseCache.same(rows, shownRows)) return;   // 重新整理後內容沒變：清單原封不動，不重建（重建會讓畫面瞬間閃一下）
+        curRows = rows;
+        List<String[]> sorted = BrowseSort.sorted(rows, sortMode);
+        if (target.equals(shownPath) && BrowseCache.same(sorted, shownRows)) return;   // 重新整理後內容沒變：清單原封不動，不重建（重建會讓畫面瞬間閃一下）
         shownPath = target;
-        shownRows = rows;
+        shownRows = sorted;
         list.removeAllViews();
-        for (String[] r : rows) {
-            final boolean folder = "D".equals(r[0]);
-            String trimmed = r[2].endsWith("/") ? r[2].substring(0, r[2].length() - 1) : r[2];   // 磁碟根目錄「C:/」要去掉最後的 /
-            String name = trimmed.contains("/") ? trimmed.substring(trimmed.lastIndexOf('/') + 1) : trimmed;
-            LinearLayout card = Ui.card(this, list);
-            card.setClickable(true);
-            card.setBackground(rippleBackground());          // 按下去會有水波紋，知道有按到
+        rendered = 0;
+        renderMore(sorted);
+    }
 
-            TextView t = Ui.body(this, (folder ? L.t("📁 ") : L.t("📄 ")) + name);
-            t.setTextSize(16);
-            t.setPadding(0, 0, 0, 0);
-            card.addView(t);
-            if (!folder) {
-                long size = 0;
-                try { size = Long.parseLong(r[1]); } catch (NumberFormatException ignored) { }
-                card.addView(Ui.body(this, TransferStore.size(size)));
-            }
-            card.setOnClickListener(v -> {
-                if (folder) load(r[2]);
-                else confirmReceive(r[2], name);
-            });
+    /** 一次只畫一批（幾千個卡片一起畫會卡）；剩下的放在最後一張「顯示更多」。 */
+    private void renderMore(List<String[]> remaining) {
+        int n = Math.min(RENDER_BATCH, remaining.size());
+        for (int i = 0; i < n; i++) { addRowCard(remaining.get(i)); rendered++; }
+        if (remaining.size() > n) {
+            final List<String[]> rest = new java.util.ArrayList<>(remaining.subList(n, remaining.size()));
+            LinearLayout more = Ui.card(this, list);
+            more.setClickable(true);
+            more.setBackground(rippleBackground());
+            more.addView(Ui.body(this, L.t("顯示更多（還有 ") + rest.size() + L.t(" 項）")));
+            more.setOnClickListener(v -> { list.removeView(more); renderMore(rest); });
         }
+    }
+
+    private void addRowCard(String[] r) {
+        final boolean folder = "D".equals(r[0]);
+        final String name = BrowseSort.nameOf(r);
+        LinearLayout card = Ui.card(this, list);
+        card.setClickable(true);
+        card.setBackground(rippleBackground());          // 按下去會有水波紋，知道有按到
+
+        TextView t = Ui.body(this, (folder ? L.t("📁 ") : L.t("📄 ")) + name);
+        t.setTextSize(16);
+        t.setPadding(0, 0, 0, 0);
+        card.addView(t);
+        String when = BrowseSort.when(BrowseSort.timeOf(r));
+        String info = folder ? when : TransferStore.size(BrowseSort.sizeOf(r)) + (when.isEmpty() ? "" : "　" + when);
+        if (!info.isEmpty()) card.addView(Ui.body(this, info));
+        card.setOnClickListener(v -> {
+            if (folder) load(r[2]);
+            else confirmReceive(r[2], name);
+        });
+    }
+
+    private String sortLabel() { return L.t("排序：") + sortName(sortMode); }
+
+    private static String sortName(int mode) {
+        switch (mode) {
+            case BrowseSort.TIME_DESC: return L.t("修改時間（新到舊）");
+            case BrowseSort.TIME_ASC: return L.t("修改時間（舊到新）");
+            case BrowseSort.SIZE_DESC: return L.t("大小（大到小）");
+            case BrowseSort.SIZE_ASC: return L.t("大小（小到大）");
+            default: return L.t("名稱");
+        }
+    }
+
+    private void chooseSort() {
+        String[] names = new String[BrowseSort.COUNT];
+        for (int i = 0; i < names.length; i++) names[i] = sortName(i);
+        new MaterialAlertDialogBuilder(this).setTitle(L.t("排序方式"))
+                .setSingleChoiceItems(names, sortMode, (d, which) -> {
+                    d.dismiss();
+                    sortMode = which;
+                    getSharedPreferences("cfg", MODE_PRIVATE).edit().putInt("browse_sort", which).apply();
+                    sortBtn.setText(sortLabel());
+                    if (!loading && curRows != null) show(path, curRows);   // 讀取中就只記下來，讀完會照這個排
+                }).show();
     }
 
     private android.graphics.drawable.Drawable rippleBackground() {

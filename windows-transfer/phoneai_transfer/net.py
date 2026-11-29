@@ -356,8 +356,10 @@ class Server:
             self._send_text(conn, key, nonce, "ok\t" + self.host.my_name())
         elif path == "/v1/list":
             d = params.get("path", "")
-            self.host.event(peer_id, "list", d, 0)
-            self._send_text(conn, key, nonce, _listing(d))
+            off, n = _int_param(params.get("off")), _int_param(params.get("n"))
+            if off == 0:
+                self.host.event(peer_id, "list", d, 0)   # 分頁讀取只記第一頁
+            self._send_text(conn, key, nonce, _listing(d, off, n))
         elif path == "/v1/find":
             q = params.get("name", "")
             self.host.event(peer_id, "find", q, 0)
@@ -586,8 +588,13 @@ def _entry_of(e):
     return f"{'D' if is_dir else 'F'}\t{size}\t{int(st.st_mtime * 1000)}\t{e.path.replace(os.sep, '/')}\n"
 
 
-def _listing(path):
-    """列出一個資料夾（只看第一層，不往下讀）：資料夾在前，再依名稱排序，最多 500 筆。"""
+LIST_CAP = 5000   # 分頁列目錄最多回這麼多項（沒有分頁時照舊 500）
+
+
+def _listing(path, off=0, n=0):
+    """列出一個資料夾（只看第一層，不往下讀）：資料夾在前，再依名稱排序。
+    沒有分頁（n＝0，舊版手機）：最多 500 筆。
+    分頁（n＞0）：第 off 項起 n 項，最後多一行「#\t總數」（手機的瀏覽頁靠它知道還有沒有下一頁，排序在手機那邊做）。"""
     if path == "":
         return "".join(e for e in (_entry(d) for d in drives()) if e)
     try:
@@ -596,7 +603,19 @@ def _listing(path):
     except OSError:
         return ""
     entries.sort(key=lambda e: (not e.is_dir(follow_symlinks=False), e.name.lower()))
-    return "".join(e for e in (_entry_of(x) for x in entries[:500]) if e)
+    if n <= 0:
+        return "".join(e for e in (_entry_of(x) for x in entries[:500]) if e)
+    entries = entries[:LIST_CAP]
+    off = max(0, off)
+    page = "".join(e for e in (_entry_of(x) for x in entries[off:off + min(n, 1000)]) if e)
+    return page + f"#\t{len(entries)}\n"
+
+
+def _int_param(v, default=0):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
 
 
 SKIP_DIRS = {"windows", "$recycle.bin", "system volume information", "programdata", "program files",

@@ -151,12 +151,14 @@ final class TransferStore {
     /** 記住位址：Tailscale 位址和區網位址分開存，兩種網路都能用。 */
     static synchronized void updateAddress(Context c, String id, String ip, int port) {
         List<Peer> l = peers(c);
+        boolean changed = false;
         for (Peer p : l) {
             if (!p.id.equals(id)) continue;
-            if (isTailnet(ip)) { p.tsIp = ip; p.tsPort = port; }
-            else { p.ip = ip; p.port = port; }
+            if (isTailnet(ip)) {
+                if (!ip.equals(p.tsIp) || p.tsPort != port) { p.tsIp = ip; p.tsPort = port; changed = true; }
+            } else if (!ip.equals(p.ip) || p.port != port) { p.ip = ip; p.port = port; changed = true; }
         }
-        save(c, l);
+        if (changed) save(c, l);   // 位址沒變就不重寫檔案（每個連進來的請求都會呼叫這裡，瀏覽時很浪費）
     }
 
     static synchronized void updateName(Context c, String id, String name) {

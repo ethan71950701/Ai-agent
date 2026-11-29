@@ -206,6 +206,9 @@ final class TransferClient {
 
     String list(String path) throws IOException { return getText("/v1/list?path=" + enc(path)); }
 
+    /** 分頁列目錄（新版對方）：第 off 項起 n 項，最後多一行「#\t總數」；舊版對方不認得 off／n，會一次回完整份（沒有那一行）。 */
+    String listPage(String path, int off, int n) throws IOException { return getText("/v1/list?path=" + enc(path) + "&off=" + off + "&n=" + n); }
+
     String find(String name) throws IOException { return getText("/v1/find?name=" + enc(name)); }
 
     private String getText(String target) throws IOException {

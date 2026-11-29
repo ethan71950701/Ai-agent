@@ -1634,6 +1634,17 @@ final class LEn {
         m.put(" 毫秒，讀取 ", " ms, read ");
         m.put(" 毫秒）", " ms)");
         m.put("，從點到出現共 ", ", from tap to shown: ");
+        m.put(" 項", " items");
+        m.put(" 項）", " more)");
+        m.put("修改時間（新到舊）", "Modified (newest first)");
+        m.put("修改時間（舊到新）", "Modified (oldest first)");
+        m.put("名稱", "Name");
+        m.put("大小（大到小）", "Size (largest first)");
+        m.put("大小（小到大）", "Size (smallest first)");
+        m.put("排序方式", "Sort by");
+        m.put("排序：", "Sort: ");
+        m.put("讀取中… ", "Loading… ");
+        m.put("顯示更多（還有 ", "Show more (");
         m.put(" 毫秒", " ms");
         m.put("外網（Tailscale）", "Remote (Tailscale)");
         m.put("在外面要連回家裡的裝置時，按這裡一下，會自動打開 Tailscale 並按連線，再回到這個 App。需要 root。", "When you are outside and need to reach home devices, tap here: it opens Tailscale, presses connect, and returns to this app. Requires root.");

@@ -139,6 +139,29 @@ class ServiceFlow(unittest.TestCase):
         self.assertTrue(net._allowed("192.168.1.10"))     # 區網
         self.assertFalse(net._allowed("8.8.8.8"))         # 一般的外網位址不接受
 
+    def test_listing_pages_and_old_style(self):
+        from phoneai_transfer import net
+        d = os.path.join(self.tmp, "many")
+        os.makedirs(os.path.join(d, "zdir"))
+        for i in range(25):
+            with open(os.path.join(d, f"f{i:02d}.txt"), "wb") as f:
+                f.write(b"x" * i)
+        old = net._listing(d)   # 沒有分頁：一次全部，沒有「#」那行
+        self.assertEqual(26, len(old.strip().split("\n")))
+        self.assertNotIn("#\t", old)
+        p1 = net._listing(d, 0, 10)
+        lines = p1.strip().split("\n")
+        self.assertEqual("#\t26", lines[-1])
+        self.assertEqual(10, len(lines) - 1)
+        self.assertTrue(lines[0].startswith("D\t"))   # 資料夾在前
+        got = []
+        for off in (0, 10, 20):
+            part = net._listing(d, off, 10).strip().split("\n")
+            self.assertEqual("#\t26", part[-1])
+            got += part[:-1]
+        self.assertEqual(old.strip().split("\n"), got)   # 分頁拼起來跟一次回完整份一樣
+        self.assertEqual("#\t26\n", net._listing(d, 100, 10))   # 超過範圍：沒有項目，只有總數
+
     def test_store_peers_and_log(self):
         s = Store(os.path.join(self.tmp, "s"), inbox=os.path.join(self.tmp, "s", "inbox"))
         s.add_peer("p1", "手機", os.urandom(32))
