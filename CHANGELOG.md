@@ -5,6 +5,8 @@ Each entry is written as "中文｜English"; the app shows the half that matches
 
 ## Unreleased
 
+## 1.0.1906
+
 - 定時自動操作一開始先用路由判斷要開哪個 App，背景螢幕建好就直接開，不再先空等、讓預覽窗出現一個空白框｜Scheduled phone tasks now decide which app to open up front with the router, so it opens as soon as the background screen is ready instead of leaving an empty preview box while the AI works it out
 
 ## 1.0.1905
