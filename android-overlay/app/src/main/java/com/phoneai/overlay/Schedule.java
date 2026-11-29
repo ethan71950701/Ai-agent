@@ -271,7 +271,12 @@ final class Schedule {
         try {
             LifeLog.add(c, "定時自動操作開始：" + shorten(task, 30));
             BgDisplay.SCHEDULED.set(true);   // 在背景螢幕（小螢幕）做，不搶主螢幕
-            res = AgentLoop.run(c, task, ui);
+            String open = null, macroTask = null;
+            try {   // 先用路由（便宜模型）判斷要開哪個 App、是不是記住過的任務：背景螢幕建好就能直接開，不用先空等、再靠 Sonnet 看空白畫面猜
+                Router.Decision d = Router.decide(c, task);
+                if (d != null && Router.AGENT.equals(d.kind)) { open = Router.isSystemInfoQuestion(task) ? null : d.openPkg; macroTask = d.macroTask; }
+            } catch (Throwable ignored) { }
+            res = AgentLoop.run(c, task, ui, open, macroTask);
             if (res == null || res.trim().isEmpty()) res = L.t("（做完了，沒有文字結果）");
             if (!ui.refused.isEmpty()) res = L.t("遇到需要你確認的事，已停下沒有繼續：") + shorten(ui.refused, 60) + "\n" + res;
         } catch (Throwable t) {
