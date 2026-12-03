@@ -57,7 +57,7 @@ android {
         def stamp = new Date().format("MM/dd HH:mm", TimeZone.getTimeZone("Asia/Taipei"))
         resValue "string", "build_id", "${sha} · ${stamp}"
         // 更新與首次設定要從哪個 GitHub repo 下載：CI 會帶 GITHUB_REPOSITORY（fork 出去的人自動指向自己的 repo）；本機編譯用預設
-        def repo = System.getenv("GITHUB_REPOSITORY") ?: "ethan71950701/ai-agent"
+        def repo = System.getenv("GITHUB_REPOSITORY") ?: "ethan71950701/vertex-android-ai-agent"
         buildConfigField "String", "REPO", "\"${repo}\""
         // 離線語音辨識（Vosk）的原生函式庫每種晶片一份，只留 arm64（手機都是）才不會讓 APK 變很大
         ndk { abiFilters "arm64-v8a" }

@@ -5,7 +5,7 @@
 <p align="center"><img src="docs/images/banner.svg" alt="Vertex" width="100%"></p>
 
 <p align="center">
-<a href="../../releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/ethan71950701/Ai-agent?label=%E6%9C%80%E6%96%B0%E7%89%88&color=3DDC84"></a>
+<a href="../../releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/ethan71950701/vertex-android-ai-agent?label=%E6%9C%80%E6%96%B0%E7%89%88&color=3DDC84"></a>
 <img alt="Android 13 以上" src="https://img.shields.io/badge/Android-13%2B-3DDC84">
 <a href="LICENSE"><img alt="授權" src="https://img.shields.io/badge/%E6%8E%88%E6%AC%8A-Apache%202.0-blue"></a>
 </p>
