@@ -25,7 +25,7 @@ try:   # Windows 11 風格的外觀主題；沒有的話用系統預設樣式
 except ImportError:
     HAS_SVTTK = False
 
-from . import net, startup, updater, version
+from . import net, single, startup, updater, version
 from .service import Service, Stopped, _size
 
 
@@ -132,6 +132,7 @@ class App:
             self._setup_tray()
         if "--tray" in sys.argv and self.tray:   # 開機自動啟動時：直接縮到右下角
             self.root.withdraw()
+        single.watch(lambda: self.root.after(0, self._show))   # 再開一次 exe 時把這個視窗叫出來
 
     # ---- 畫面 ----
     def _style(self):
@@ -409,8 +410,10 @@ class App:
     def _apply_update(self, new_exe):
         try:
             self.svc.stop()
+            single.release()   # 新程式要能拿到「只開一個」的鎖
             updater.apply_and_restart(new_exe)
         except Exception as e:
+            single.acquire()   # 更新沒成功，把「只開一個」的鎖拿回來
             messagebox.showerror("更新失敗", str(e), parent=self.root)
             return
         if self.tray:
@@ -601,6 +604,8 @@ class App:
 
 
 def main():
+    if not single.acquire():
+        return   # 已經有一個在執行，剛才已通知它顯示視窗
     App().run()
 
 
