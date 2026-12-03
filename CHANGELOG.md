@@ -5,6 +5,8 @@ Each entry is written as "中文｜English"; the app shows the half that matches
 
 ## Unreleased
 
+## 1.0.1914
+
 - 電腦版只能開一個：再點 exe 會把已開的視窗叫出來，不會多開、也不會再跳「互傳伺服器啟動失敗」｜PC app is now single-instance: launching it again brings up the existing window instead of starting a second server
 
 - 電腦版自動更新後重新啟動會閃退（No module named '_socket'）已修好；CI 也加了 exe 啟動測試｜PC app crashed after auto-update restart (No module named '_socket'); fixed, and CI now smoke-tests the exe
