@@ -48,10 +48,12 @@ public class FileShareActivity extends Activity {
     private void send(TransferStore.Peer p, List<Uri> uris) {
         Toast.makeText(this, L.t("準備傳送…（找對方、必要時叫醒它，進度看通知列）"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
+            String[] at = null;   // 第一個檔案找到對方之後，後面的檔案直接用同一個位址（一個傳完才傳下一個）
             for (Uri u : uris) {
                 try {
-                    FileTools.sendUri(this, p, u);
+                    at = FileTools.sendUri(this, p, u, at);
                 } catch (Exception e) {
+                    at = null;   // 這個失敗了：下一個重新找對方
                     TransferStore.log(this, L.t("傳送失敗：") + e.getMessage());
                 }
             }

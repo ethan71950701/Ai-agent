@@ -47,7 +47,7 @@ public class FcmLabService extends FirebaseMessagingService {
         if ("addr".equals(r.ring.mode)) {   // 對方（被我叫醒、開了 Tailscale 的那一端）回報它的 Tailscale 位址：記下來，馬上就能連
             TransferStore.updateAddress(this, r.ring.from, r.ring.ip, r.ring.port);
             boolean lan = !Doorbell.isTailnet(r.ring.ip);
-            if (lan) TransferStore.noteLanReport(r.ring.from, System.currentTimeMillis());   // 找對方的人靠這個知道「對方醒了、區網位址是這個」，馬上試連
+            if (lan) { TransferStore.noteLanReport(r.ring.from, System.currentTimeMillis()); TransferStore.markReportsLan(this, r.ring.from); }   // 找對方的人靠這個知道「對方醒了、區網位址是這個」，馬上試連
             LifeLog.add(this, "FCM：收到「" + TransferStore.nameOf(this, r.ring.from) + "」回報的" + (lan ? "區網" : " Tailscale ") + "位址 " + r.ring.ip);
             return;
         }

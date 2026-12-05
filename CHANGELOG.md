@@ -5,6 +5,8 @@ Each entry is written as "中文｜English"; the app shows the half that matches
 
 ## Unreleased
 
+- 一次分享好幾個檔案時，只找一次對方，後面的檔案直接傳（以前每個檔案都重新找）｜Sharing several files now finds the other device once instead of for every file
+- 同一個 Wi-Fi、對方螢幕關著推播晚到時，不再 14 秒就誤判成外網開 Tailscale（回報過區網位址的對方改等 30 秒）｜On the same Wi-Fi, a late wake-up push no longer makes the app switch to Tailscale after 14 s (waits 30 s for devices known to report their LAN address)
 - 瀏覽對方資料夾時，上方的毫秒數多顯示「其中對方處理多久」與「分幾次讀」，用來分辨慢在網路還是慢在對方手機｜Browsing a device now also shows how long the other device spent and how many requests it took, to tell network delay from device delay
 
 ## 1.0.1914

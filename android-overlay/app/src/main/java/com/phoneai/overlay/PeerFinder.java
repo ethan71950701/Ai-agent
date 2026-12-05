@@ -7,7 +7,7 @@ package com.phoneai.overlay;
  * 2) 廣播被擋：直接連上次記下的區網位址；連不上再掃本機網段（Env.directLan 裡做）
  * 3) 還是找不到、能用推播叫醒、而且記下的 Tailscale 位址也不通：叫醒對方，然後每一輪重新找（廣播、區網、對方中途回報的 Tailscale 位址），每 8 秒補送一次推播。
  *    網段看起來不同（或沒連 Wi-Fi）一開始就走外網（先開 Tailscale、叫醒時告訴對方是外網），等 45 秒；網段一樣先當區網叫醒（不開 Tailscale）：
- *    對方（新版）醒了會回報它的區網位址，連得上就是同一個區網，連不上（兩輪）就馬上升級成外網；舊版對方不回報，等 14 秒還沒找到才升級。總共等 45 秒
+ *    對方（新版）醒了會回報它的區網位址，連得上就是同一個區網，連不上（兩輪）就馬上升級成外網；舊版對方不回報，等 14 秒還沒找到才升級；回報過的新版對方（Peer.reportsLan）等 30 秒。總共等 45 秒（升級後至少再等 20 秒）
  * 4) 決定位址：找到的 > 連得上的 Tailscale 位址 > 上次記下的區網位址（這個要再測一次連得上才用）
  * 網路、推播、Tailscale、時鐘全部經過 Env，這個類別本身不碰 Android。
  */
@@ -15,6 +15,11 @@ final class PeerFinder {
     private PeerFinder() { }
 
     static final long WAIT_LAN_MS = 25000, WAIT_REMOTE_MS = 45000, RERING_MS = 8000, LAN_FIRST_MS = 14000;
+    /**
+     * 對方是會回報區網位址的新版（Peer.reportsLan）時，等多久沒回報才升級外網。不同路由器的情況它醒了也會回報（我們連不上就馬上升級），
+     * 所以沒回報幾乎都是推播還沒到（小米等手機螢幕關著時推播常晚十幾秒），14 秒就開 Tailscale 太早；留著這個上限是給「對方沒連 Wi-Fi、回報不了」的情況。
+     */
+    static final long LAN_FIRST_KNOWN_MS = 30000, AFTER_ESCALATE_MS = 20000;
 
     interface Env {
         /** 區網廣播搜尋，找不到回 null。 */
@@ -69,7 +74,8 @@ final class PeerFinder {
             String err = e.wake(remoteNow);
             if (err == null) {
                 long t0 = e.now(), until = t0 + (remoteNow || mayEscalate ? WAIT_REMOTE_MS : WAIT_LAN_MS), nextRing = t0 + RERING_MS;   // 外網要多等：對方的推播、開 Tailscale、建立路徑都要時間（螢幕關著更慢）
-                final long escalateAt = t0 + LAN_FIRST_MS;
+                final long lanFirst = p.reportsLan ? LAN_FIRST_KNOWN_MS : LAN_FIRST_MS;
+                final long escalateAt = t0 + lanFirst;
                 boolean lanUnreachable = false;
                 int lanReportMisses = 0;   // 對方回報了區網位址、但連不上的次數
                 while (f == null && e.now() < until) {
@@ -85,7 +91,8 @@ final class PeerFinder {
                     if (f == null && now.tsIp != null && now.tsPort > 0 && e.ping(now, now.tsIp, now.tsPort)) break;   // 區網找不到，但 Tailscale 位址連得上了：往下走 Tailscale
                     if (f == null && mayEscalate && !remoteNow && (lanUnreachable || e.now() >= escalateAt)) {   // 對方回報的區網位址連不上，或當區網叫醒等了一陣子還是沒人（舊版對方不會回報）：改當外網
                         remoteNow = true;
-                        if (!lanUnreachable) e.log("同一個網段等了 " + LAN_FIRST_MS / 1000 + " 秒沒找到，改走外網：" + p.name);
+                        if (!lanUnreachable) e.log("同一個網段等了 " + lanFirst / 1000 + " 秒沒找到，改走外網：" + p.name);
+                        until = Math.max(until, e.now() + AFTER_ESCALATE_MS);   // 升級後還要開 Tailscale、對方也要開：至少再等這麼久
                         e.phase(L.t("正在開 Tailscale（外網）…"), L.t("開外網"));
                         e.turnOnTailscale();
                         e.wake(true);

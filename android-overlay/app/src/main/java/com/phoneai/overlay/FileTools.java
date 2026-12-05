@@ -187,7 +187,13 @@ final class FileTools {
 
     /** 用名稱（包含比對）找已配對的裝置，探索它現在的位址，回傳可用的客戶端。 */
     /** 手機上選到的檔案（content://）直接串流送給已配對的裝置，不用先複製到別處。 */
-    static void sendUri(Context c, TransferStore.Peer p, android.net.Uri uri) throws Exception {
+    static void sendUri(Context c, TransferStore.Peer p, android.net.Uri uri) throws Exception { sendUri(c, p, uri, null); }
+
+    /**
+     * known＝同一批前一個檔案已經找到的對方位址 {ip, port}（一次傳好幾個檔案時只找一次對方，不用每個都重新廣播、叫醒）；null＝要找。
+     * 回傳這次用的位址，給下一個檔案用；沒連上回 null。
+     */
+    static String[] sendUri(Context c, TransferStore.Peer p, android.net.Uri uri, String[] known) throws Exception {
         android.database.Cursor cur = c.getContentResolver().query(uri, null, null, null, null);
         String name = "file";
         long size = -1;
@@ -206,7 +212,8 @@ final class FileTools {
         final String shown = name;
         TransferNotify.begin();
         try {
-            TransferClient cl = clientFor(c, p);
+            TransferClient cl = known != null ? clientAt(c, p, known[0], Integer.parseInt(known[1])) : clientFor(c, p);
+            final String[] at = {cl.host(), String.valueOf(cl.portNumber())};
             if (c.getContentResolver().openInputStream(uri) == null) throw new Exception("打不開這個檔案");   // 先確認打得開（會馬上關掉）
             String saved;
             PendingTransfers.track(c, cl, PendingTransfers.entry("up", p, name, uri.toString(), "", total));
@@ -219,15 +226,17 @@ final class FileTools {
                         L.t("傳到：") + p.name + L.t(" 的收件匣"), shown, d, t));
             } catch (TransferNotify.Paused pz) {
                 TransferNotify.haltedById(c, cl.trackedId(), L.t("已暫停，對方已收到的部分有保留，按「繼續」接著傳"), true);
-                return;
+                return at;
             } catch (java.io.IOException io) {
                 TransferNotify.haltedById(c, cl.trackedId(), io.getMessage(), false);   // 意外中斷：通知留著，可以按「繼續」
                 throw io;
             }
             TransferStore.log(c, L.t("傳出 ") + name + " → " + p.name + shaNote(cl));
             TransferNotify.finish(c, L.t("已傳到 ") + p.name + "：" + saved + shaNote(cl));
+            return new String[]{cl.host(), String.valueOf(cl.portNumber())};   // 中途重新找過對方的話，位址可能換了
         } catch (TransferNotify.Stopped s) {
             TransferNotify.finish(c, L.t("已停止傳給 ") + p.name);
+            return null;
         } catch (Exception e) {
             TransferNotify.cancel(c);
             throw e;
@@ -389,6 +398,13 @@ final class FileTools {
         }
         if (ip != null && Doorbell.isTailnet(ip)) TailscaleControl.noteUse();   // 走 Tailscale：重新計「閒置多久才關回去」
         TransferNotify.phase(c, L.t("已連上，開始傳送…"), L.t("已連上"));
+        TransferClient cl = clientAt(c, p, ip, port);
+        if (f != null || Doorbell.isTailnet(ip)) FcmLab.healTokenAsync(c, p, cl);   // 確實連得上對方時（區網找得到、或走 Tailscale），順便互換推播 token：補沒有的、更新對方換過的
+        return cl;
+    }
+
+    /** 已經知道對方位址時的客戶端（不用再找一次）；傳到一半連不上，才重新找對方。 */
+    static TransferClient clientAt(Context c, TransferStore.Peer p, String ip, int port) {
         TransferClient cl = new TransferClient(ip, port, TransferStore.myId(c), TransferStore.myName(c), p.key);
         final String shownName = p.name;
         cl.setReconnector(() -> {   // 傳到一半（或剛開始）連不上：重新找一次對方（區網掃描、叫醒、外網），不要一直對著可能過期的位址重試
@@ -396,7 +412,6 @@ final class FileTools {
             TransferClient n = clientFor(c, p);
             return new String[]{n.host(), String.valueOf(n.portNumber())};
         });
-        if (f != null || Doorbell.isTailnet(ip)) FcmLab.healTokenAsync(c, p, cl);   // 確實連得上對方時（區網找得到、或走 Tailscale），順便互換推播 token：補沒有的、更新對方換過的
         return cl;
     }
 

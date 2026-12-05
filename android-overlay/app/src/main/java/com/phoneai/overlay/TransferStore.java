@@ -31,6 +31,7 @@ final class TransferStore {
         int tsPort;
         byte[] key;
         String fcmToken;         // 實驗：對方的 FCM token（叫醒用，門鈴會送到這裡）
+        boolean reportsLan;      // 對方曾經用推播回報過區網位址（新版）：叫醒後沒回報＝推播還沒到，不是在外網，可以多等一下再開 Tailscale
         long lanReportMs;        // 對方最近一次用推播回報「我的區網位址」的時間（只放記憶體；0＝沒有）。叫醒後收到它，就知道對方醒了、現在的區網位址是哪個
     }
 
@@ -109,6 +110,7 @@ final class TransferStore {
                 p.fcmToken = o.optString("fcm", "");
                 if (p.fcmToken.isEmpty()) p.fcmToken = null;
                 p.key = TransferCrypto.unhex(o.getString("key"));
+                p.reportsLan = o.optBoolean("lan_rep", false);
                 Long lr = LAN_REPORTS.get(p.id);
                 p.lanReportMs = lr == null ? 0 : lr;
                 out.add(p);
@@ -123,7 +125,7 @@ final class TransferStore {
             for (Peer p : list) {
                 a.put(new JSONObject().put("id", p.id).put("name", p.name).put("ip", p.ip == null ? "" : p.ip)
                         .put("port", p.port).put("ts_ip", p.tsIp == null ? "" : p.tsIp).put("ts_port", p.tsPort)
-                        .put("fcm", p.fcmToken == null ? "" : p.fcmToken).put("key", TransferCrypto.hex(p.key)));
+                        .put("fcm", p.fcmToken == null ? "" : p.fcmToken).put("key", TransferCrypto.hex(p.key)).put("lan_rep", p.reportsLan));
             }
             File f = peersFile(c), tmp = new File(f.getPath() + ".tmp");
             Files.write(tmp.toPath(), a.toString().getBytes(StandardCharsets.UTF_8));
@@ -159,6 +161,14 @@ final class TransferStore {
             } else if (!ip.equals(p.ip) || p.port != port) { p.ip = ip; p.port = port; changed = true; }
         }
         if (changed) save(c, l);   // 位址沒變就不重寫檔案（每個連進來的請求都會呼叫這裡，瀏覽時很浪費）
+    }
+
+    /** 記下「這台會回報區網位址」（只寫一次）。 */
+    static synchronized void markReportsLan(Context c, String id) {
+        List<Peer> l = peers(c);
+        boolean changed = false;
+        for (Peer p : l) if (p.id.equals(id) && !p.reportsLan) { p.reportsLan = true; changed = true; }
+        if (changed) save(c, l);
     }
 
     static synchronized void updateName(Context c, String id, String name) {

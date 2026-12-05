@@ -174,6 +174,34 @@ public class PeerFinderTest {
         assertFalse(e.phases.contains("開外網"));
     }
 
+    /** 2026-12-05 使用者回報：同一個區網卻被當外網、開了 Tailscale，連線花 26 秒。對方是回報過區網位址的新版，只是推播晚到（螢幕關著），14 秒時不該升級。 */
+    @Test public void knownReporterWithLatePushIsNotTreatedAsRemoteAt14s() throws Exception {
+        TransferStore.Peer p = peer();
+        p.reportsLan = true;
+        Fake e = fake(p);
+        e.tsOn = false;
+        e.scanFindsAfter = 12;   // 叫醒後大約 20 秒（每輪 1.5 秒搜尋＋0.3 秒直連）對方才在區網出現
+        PeerFinder.Result r = PeerFinder.find(e, p);
+        assertEquals("192.168.1.130", r.ip);
+        assertTrue("應該超過 14 秒才找到：" + e.clock, e.clock > PeerFinder.LAN_FIRST_MS);
+        assertEquals(0, e.tsTurnOns);
+        assertFalse(e.wakeRemote.contains(true));
+    }
+
+    /** 同上，但對方一直沒出現、也沒回報（例如它沒連 Wi-Fi）：30 秒後還是要升級外網，不能一直等。 */
+    @Test public void knownReporterThatNeverAnswersStillEscalates() throws Exception {
+        TransferStore.Peer p = peer();
+        p.reportsLan = true;
+        Fake e = fake(p);
+        e.tsOn = false;
+        e.reportTsAfterScans = 20;   // 被當外網叫醒後開了 Tailscale、回報位址
+        e.reachable.add("100.99.77.50:47321");
+        PeerFinder.Result r = PeerFinder.find(e, p);
+        assertEquals("100.99.77.50", r.ip);
+        assertEquals(1, e.tsTurnOns);
+        assertEquals(Boolean.TRUE, e.wakeRemote.get(e.wakeRemote.size() - 1));
+    }
+
     /** 2026-11-29 使用者的想法：被叫醒的一端把自己的區網位址推播回來，叫醒的人馬上試連。同一個 Wi-Fi 連得上＝不碰 Tailscale。 */
     @Test public void peerReportsLanAddressAndWeConnectWithoutTailscale() throws Exception {
         TransferStore.Peer p = peer();
