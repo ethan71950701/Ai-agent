@@ -136,7 +136,14 @@ public class BrowseActivity extends Activity {
                 final TransferClient cl = client;
                 final long t1 = System.currentTimeMillis();
                 final boolean[] firstShown = {false};
-                List<String[]> rows = BrowseLoader.loadAll((pth, off, n) -> cl.listPage(pth, off, n), target, (pageRows, loaded, total) -> {
+                final long[] peerMs = {0, 0, 0};   // 對方自己說花了幾毫秒（加總）、請求次數、有沒有回報（舊版、電腦版不回報）
+                List<String[]> rows = BrowseLoader.loadAll((pth, off, n) -> {
+                    String page = cl.listPage(pth, off, n);
+                    long took = cl.lastTookMs();
+                    peerMs[1]++;
+                    if (took >= 0) { peerMs[0] += took; peerMs[2] = 1; }
+                    return page;
+                }, target, (pageRows, loaded, total) -> {
                     if (seq != navSeq) return false;   // 使用者已經去別的資料夾：不用再讀了
                     if (total > loaded) {   // 還有後面的頁：先把讀到的顯示出來（下拉重讀時不動畫面，等全部讀完再換）
                         final List<String[]> copy = new java.util.ArrayList<>(pageRows);
@@ -146,7 +153,9 @@ public class BrowseActivity extends Activity {
                 });
                 if (rows == null) return;
                 cache.put(target, rows, System.currentTimeMillis());
-                String timing = L.t("（連線 ") + (t1 - t0) + L.t(" 毫秒，讀取 ") + (System.currentTimeMillis() - t1) + L.t(" 毫秒）");
+                String timing = L.t("（連線 ") + (t1 - t0) + L.t(" 毫秒，讀取 ") + (System.currentTimeMillis() - t1) + L.t(" 毫秒")
+                        + (peerMs[2] == 1 ? L.t("，其中對方處理 ") + peerMs[0] + L.t(" 毫秒") : "")
+                        + (peerMs[1] > 1 ? L.t("，分 ") + peerMs[1] + L.t(" 次讀") : "") + L.t("）");
                 ui.post(() -> {
                     if (seq != navSeq) return;   // 讀的時候使用者已經按返回、去別的資料夾了
                     loading = false;

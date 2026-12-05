@@ -1633,6 +1633,9 @@ final class LEn {
         m.put("（連線 ", "(connect ");
         m.put(" 毫秒，讀取 ", " ms, read ");
         m.put(" 毫秒）", " ms)");
+        m.put("，其中對方處理 ", ", of which the other device took ");
+        m.put("，分 ", ", in ");
+        m.put(" 次讀", " requests");
         m.put("，從點到出現共 ", ", from tap to shown: ");
         m.put(" 項", " items");
         m.put(" 項）", " more)");

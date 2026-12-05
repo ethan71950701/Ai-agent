@@ -211,6 +211,11 @@ final class TransferClient {
 
     String find(String name) throws IOException { return getText("/v1/find?name=" + enc(name)); }
 
+    /** 這條執行緒上一個文字請求，對方說它自己花了幾毫秒（回應標頭 X-Took）；舊版對方、電腦版沒有就是 -1。 */
+    private final ThreadLocal<Long> lastTook = ThreadLocal.withInitial(() -> -1L);
+
+    long lastTookMs() { return lastTook.get(); }
+
     private String getText(String target) throws IOException {
         try (Socket s = open()) {
             OutputStream out = s.getOutputStream();
@@ -218,6 +223,9 @@ final class TransferClient {
             out.flush();
             InputStream in = new BufferedInputStream(s.getInputStream());
             Map<String, String> rh = readStatus(in);
+            long took = -1;
+            try { if (rh.get("x-took") != null) took = Long.parseLong(rh.get("x-took").trim()); } catch (NumberFormatException ignored) { }
+            lastTook.set(took);
             try (InputStream body = new TransferCrypto.OpenedIn(in, respKeyFor(rh, nonce))) {
                 return new String(readAll(body), StandardCharsets.UTF_8);
             }

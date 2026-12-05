@@ -5,6 +5,8 @@ Each entry is written as "中文｜English"; the app shows the half that matches
 
 ## Unreleased
 
+- 瀏覽對方資料夾時，上方的毫秒數多顯示「其中對方處理多久」與「分幾次讀」，用來分辨慢在網路還是慢在對方手機｜Browsing a device now also shows how long the other device spent and how many requests it took, to tell network delay from device delay
+
 ## 1.0.1914
 
 - 電腦版只能開一個：再點 exe 會把已開的視窗叫出來，不會多開、也不會再跳「互傳伺服器啟動失敗」｜PC app is now single-instance: launching it again brings up the existing window instead of starting a second server

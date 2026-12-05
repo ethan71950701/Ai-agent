@@ -227,6 +227,7 @@ final class TransferServer {
                 if (c > 0) h.put(l.substring(0, c).trim().toLowerCase(Locale.ROOT), l.substring(c + 1).trim());
             }
             s.setSoTimeout(20000);
+            final long reqStart = System.currentTimeMillis();   // 標頭收完的時間：列目錄回應會帶「我這邊花了多久」（X-Took），對方才分得出慢在網路還是慢在這裡
             String path = target, query = "";
             int q = target.indexOf('?');
             if (q >= 0) { path = target.substring(0, q); query = target.substring(q + 1); }
@@ -254,7 +255,8 @@ final class TransferServer {
                     File dir = resolve(params.get("path"));
                     int off = intParam(params.get("off"), 0), n = intParam(params.get("n"), 0);
                     if (off == 0) host.event(au.peer, "list", rel(dir), 0);   // 分頁讀取只記第一頁（不然一個大資料夾會寫幾十行紀錄）
-                    sendText(out, au, n > 0 ? listPageIn(host.root(), dir, off, n) : list(dir));
+                    String body = n > 0 ? listPageIn(host.root(), dir, off, n) : list(dir);
+                    sendText(out, au, body, "X-Took: " + (System.currentTimeMillis() - reqStart) + "\r\n");
                     break;
                 }
                 case "/v1/find": {
@@ -403,8 +405,10 @@ final class TransferServer {
         out.flush();
     }
 
-    private static void sendText(OutputStream out, Auth au, String text) throws IOException {
-        out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" + au.dkHeader() + "Connection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+    private static void sendText(OutputStream out, Auth au, String text) throws IOException { sendText(out, au, text, ""); }
+
+    private static void sendText(OutputStream out, Auth au, String text, String extraHeaders) throws IOException {
+        out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" + au.dkHeader() + extraHeaders + "Connection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
         try (TransferCrypto.SealedOut so = new TransferCrypto.SealedOut(out, au.respKey())) {
             so.write(text.getBytes(StandardCharsets.UTF_8));
         }
